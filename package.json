@@ -1,0 +1,9 @@
+{
+  "name": "oja",
+  "version": "0.1.0",
+  "description": "Shopaholic: a Nigeria-first marketplace with local sellers, flash deals and fast delivery estimates",
+  "main": "src/server.js",
+  "scripts": { "start": "node src/server.js", "dev": "node --watch src/server.js", "test": "node tests/api.test.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "dotenv": "^16.4.5", "express": "^4.21.0", "nodemailer": "^6.9.16", "pg": "^8.13.0" }
+}
