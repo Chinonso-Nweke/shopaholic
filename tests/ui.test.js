@@ -12,7 +12,7 @@ async function call(method, path, body, token) {
 }
 (async () => {
   const pool = new Pool({ connectionString: DB });
-  const srv = spawn("node", ["src/server.js"], { env: { ...process.env, DATABASE_URL: DB, DEVICE_SALT: "t", AUTH_LIMIT: "1000", MAIL_LIMIT: "1000", ORDER_LIMIT: "1000", ADMIN_EMAILS: "boss@example.com", PAYSTACK_FAKE: "1", PUBLIC_URL: base, PORT: String(PORT) }, stdio: ["ignore", "pipe", "pipe"] });
+  const srv = spawn("node", ["src/server.js"], { env: { ...process.env, DATABASE_URL: DB, DEVICE_SALT: "t", AUTH_LIMIT: "1000", MAIL_LIMIT: "1000", ORDER_LIMIT: "1000", ADMIN_EMAILS: "boss@example.com", PAYSTACK_FAKE: "1", FLW_FAKE: "1", PUBLIC_URL: base, PORT: String(PORT) }, stdio: ["ignore", "pipe", "pipe"] });
   let log = ""; srv.stdout.on("data", (d) => { log += d; }); srv.stderr.on("data", (d) => { log += d; });
   for (let i = 0; i < 40; i++) { try { if ((await fetch(base + "/api/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 250)); }
   await pool.query("TRUNCATE oja_users, oja_shops, oja_coupons RESTART IDENTITY CASCADE");

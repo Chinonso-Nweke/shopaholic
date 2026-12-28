@@ -4,6 +4,7 @@ const { pool } = require("./db");
 const auth = require("./auth");
 const shop = require("./shop");
 const paystack = require("./paystack");
+const flutterwave = require("./flutterwave");
 const { rateLimit } = require("./rateLimit");
 
 const router = express.Router();
@@ -29,8 +30,8 @@ const needSeller = wrap(async (req, res, next) => {
   req.shop = rows[0]; next();
 });
 
-router.get("/health", (req, res) => res.json({ ok: true, card: paystack.configured() }));
-router.get("/meta", (req, res) => res.json({ categories: shop.CATEGORIES.map(([id, name, icon]) => ({ id, name, icon })), states: shop.STATES, freeShippingOver: shop.FREE_SHIPPING_OVER, card: paystack.configured(), commission: shop.COMMISSION }));
+router.get("/health", (req, res) => res.json({ ok: true, card: paystack.configured() || flutterwave.configured() }));
+router.get("/meta", (req, res) => res.json({ categories: shop.CATEGORIES.map(([id, name, icon]) => ({ id, name, icon })), states: shop.STATES, freeShippingOver: shop.FREE_SHIPPING_OVER, card: paystack.configured() || flutterwave.configured(), providers: { paystack: paystack.configured(), flutterwave: flutterwave.configured() }, commission: shop.COMMISSION }));
 
 // ---------- images (stored in the database, resized on the phone before upload) ----------
 const MAGIC = { "image/jpeg": [0xff, 0xd8, 0xff], "image/png": [0x89, 0x50, 0x4e, 0x47], "image/webp": [0x52, 0x49, 0x46, 0x46] };
@@ -173,9 +174,12 @@ router.post("/orders", needUser, orderLimit, wrap(async (req, res) => {
   if (addr.street.length < 5) throw bad("Enter the street address.");
   if (addr.city.length < 2) throw bad("Enter the town or city.");
   if (!shop.STATES.includes(addr.state)) throw bad("Choose your state.");
-  const method = req.body.method === "card" ? "card" : req.body.method === "cod" ? "cod" : null;
+  const pick = String(req.body.method || "");
+  const provider = pick === "flutterwave" ? "flutterwave" : pick === "card" || pick === "paystack" ? "paystack" : null;
+  const method = provider ? "card" : pick === "cod" ? "cod" : null;
   if (!method) throw bad("Choose how you want to pay.");
-  if (method === "card" && !paystack.configured()) throw fail(503, "Card payment is not switched on yet. Please choose pay on delivery.");
+  const gate = provider === "flutterwave" ? flutterwave : paystack;
+  if (method === "card" && !gate.configured()) throw fail(503, "That payment option is not switched on yet. Please choose another way to pay.");
   await expireUnpaid();
   const c = await pool.connect();
   let order;
@@ -185,7 +189,7 @@ router.post("/orders", needUser, orderLimit, wrap(async (req, res) => {
     if (q.problems.length) { await c.query("ROLLBACK"); throw Object.assign(bad("Some items changed. Please check your cart."), { problems: q.problems }); }
     if (q.coupon && !q.coupon.ok) throw bad(q.coupon.error);
     if (q.coupon) { const { rowCount } = await c.query("UPDATE oja_coupons SET used = used + 1 WHERE code=$1 AND (max_uses IS NULL OR used < max_uses)", [q.coupon.code]); if (!rowCount) throw bad("That code has been used up."); }
-    const ref = method === "card" ? "oja_" + crypto.randomBytes(9).toString("base64url") : null;
+    const ref = method === "card" ? (provider === "flutterwave" ? "flw_" : "pst_") + crypto.randomBytes(9).toString("base64url") : null;
     const { rows } = await c.query(`INSERT INTO oja_orders (user_id, status, method, ref, subtotal, shipping, discount, total, coupon, ship_name, ship_phone, ship_street, ship_city, ship_state, email)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
       [req.user.id, method === "card" ? "pending_payment" : "placed", method, ref, q.subtotal, q.shipping, q.discount, q.total, q.coupon ? q.coupon.code : null, addr.name, addr.phone, addr.street, addr.city, addr.state, req.user.email]);
@@ -199,7 +203,7 @@ router.post("/orders", needUser, orderLimit, wrap(async (req, res) => {
   if (method === "card") {
     try {
       const base = process.env.PUBLIC_URL || req.get("Origin") || "";
-      const init = await paystack.initialize({ email: req.user.email, amount: order.total, reference: order.ref, callback: `${base}/#/pay/${order.id}` });
+      const init = await gate.initialize({ email: req.user.email, name: addr.name, amount: order.total, reference: order.ref, callback: `${base}/#/pay/${order.id}` });
       return res.status(201).json({ id: order.id, pay: init.authorization_url });
     } catch (e) {
       const c2 = await pool.connect(); try { await c2.query("BEGIN"); await restock(c2, order.id); await c2.query("COMMIT"); } catch { await c2.query("ROLLBACK"); } finally { c2.release(); }
@@ -217,13 +221,22 @@ router.post("/orders/:id/verify", needUser, wrap(async (req, res) => {
   const { rows } = await pool.query("SELECT * FROM oja_orders WHERE id=$1 AND user_id=$2", [Number(req.params.id) || 0, req.user.id]);
   const o = rows[0]; if (!o) return res.status(404).json({ error: "Order not found." });
   if (o.status === "pending_payment" && o.ref) {
-    const t = await paystack.verify(o.ref, o.total);
+    const t = await (o.ref.startsWith("flw_") ? flutterwave : paystack).verify(o.ref, o.total);
     if (t.status === "success" && Number(t.amount) === o.total) await markPaid(o.id, o.total);
   }
   const { rows: now } = await pool.query("SELECT status, paid FROM oja_orders WHERE id=$1", [o.id]);
   res.json({ status: now[0].status, paid: now[0].paid });
 }));
 // Paystack tells us itself when a payment succeeds, even if the buyer closed the page.
+router.post("/flutterwave/webhook", wrap(async (req, res) => {
+  if (!flutterwave.validSignature(req.get("verif-hash"))) return res.sendStatus(401);
+  const d = (req.body || {}).data || {};
+  if (d.tx_ref && String(d.tx_ref).startsWith("flw_")) {
+    const { rows } = await pool.query("SELECT id, total, ref FROM oja_orders WHERE ref=$1", [String(d.tx_ref)]);
+    if (rows[0]) { const t = await flutterwave.verify(rows[0].ref, rows[0].total); if (t.status === "success" && t.amount === rows[0].total) await markPaid(rows[0].id, rows[0].total); }
+  }
+  res.sendStatus(200);
+}));
 router.post("/paystack/webhook", wrap(async (req, res) => {
   if (!paystack.validSignature(req.rawBody, req.get("x-paystack-signature"))) return res.sendStatus(401);
   const ev = req.body || {};

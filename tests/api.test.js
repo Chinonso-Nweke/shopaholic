@@ -13,7 +13,7 @@ async function call(method, path, body, token) {
 const PNG = "data:image/png;base64," + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(200, 1)]).toString("base64");
 (async () => {
   const pool = new Pool({ connectionString: DB });
-  const srv = spawn("node", ["src/server.js"], { env: { ...process.env, DATABASE_URL: DB, DEVICE_SALT: "t", AUTH_LIMIT: "1000", MAIL_LIMIT: "1000", ORDER_LIMIT: "1000", ADMIN_EMAILS: "boss@example.com", PAYSTACK_FAKE: "1", PUBLIC_URL: "http://x", PORT: String(PORT) }, stdio: ["ignore", "pipe", "inherit"] });
+  const srv = spawn("node", ["src/server.js"], { env: { ...process.env, DATABASE_URL: DB, DEVICE_SALT: "t", AUTH_LIMIT: "1000", MAIL_LIMIT: "1000", ORDER_LIMIT: "1000", ADMIN_EMAILS: "boss@example.com", PAYSTACK_FAKE: "1", FLW_FAKE: "1", PUBLIC_URL: "http://x", PORT: String(PORT) }, stdio: ["ignore", "pipe", "inherit"] });
   let log = ""; srv.stdout.on("data", (d) => { log += d; });
   for (let i = 0; i < 40; i++) { try { if ((await fetch(base + "/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 250)); }
   await pool.query("TRUNCATE oja_users, oja_shops, oja_coupons RESTART IDENTITY CASCADE");
@@ -103,10 +103,14 @@ const PNG = "data:image/png;base64," + Buffer.concat([Buffer.from([0x89, 0x50, 0
   r = await call("POST", `/orders/${b2.j.id}/cancel`, null, buyer); ok(r.s === 200 && (await pool.query("SELECT stock FROM oja_products WHERE id=$1", [p3])).rows[0].stock === before + 2, "cancel gives the stock back");
 
   // ---- card payment (test mode) ----
-  r = await call("POST", "/orders", { items: [{ id: p3, qty: 1 }], address: addr, method: "card" }, buyer); ok(r.s === 201 && /reference=oja_/.test(r.j.pay), "card order returns a payment link"); const co = r.j.id;
+  r = await call("POST", "/orders", { items: [{ id: p3, qty: 1 }], address: addr, method: "card" }, buyer); ok(r.s === 201 && /reference=pst_/.test(r.j.pay), "card order returns a payment link"); const co = r.j.id;
   r = await call("GET", "/orders/" + co, null, buyer); ok(r.j.order.status === "awaiting payment", "order waits for payment");
   r = await call("GET", "/seller/orders", null, other); ok(!r.j.items.some((x) => x.orderId === co), "sellers do not see unpaid orders");
   r = await call("POST", `/orders/${co}/verify`, null, buyer); ok(r.j.paid === true && r.j.status === "placed", "payment verified, order placed");
+  r = await call("GET", "/meta"); ok(r.j.providers.paystack && r.j.providers.flutterwave, "both online payment options are offered");
+  r = await call("POST", "/orders", { items: [{ id: p3, qty: 1 }], address: addr, method: "flutterwave" }, buyer); ok(r.s === 201 && /tx_ref=flw_/.test(r.j.pay), "Flutterwave order returns a payment link"); const fw = r.j.id;
+  r = await call("POST", `/orders/${fw}/verify`, null, buyer); ok(r.j.paid === true && r.j.status === "placed", "Flutterwave payment verified, order placed");
+  r = await call("POST", "/flutterwave/webhook", { data: { tx_ref: "flw_x" } }); ok(r.s === 401, "Flutterwave webhook without the secret hash refused");
   r = await call("POST", "/paystack/webhook", { event: "charge.success", data: { reference: "x", amount: 1 } }); ok(r.s === 401, "webhook without a valid signature refused");
   const c2 = await call("POST", "/orders", { items: [{ id: p3, qty: 1 }], address: addr, method: "card" }, buyer);
   await pool.query("UPDATE oja_orders SET created_at = now() - interval '2 hours' WHERE id=$1", [c2.j.id]);

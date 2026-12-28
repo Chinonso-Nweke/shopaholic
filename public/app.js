@@ -214,7 +214,8 @@
         <label class="f" for="as">Street address</label><input id="as" autocomplete="street-address" value="${esc(a.street)}"><div class="row" style="margin:0"><div style="flex:1"><label class="f" for="ac">Town / city</label><input id="ac" value="${esc(a.city)}"></div><div style="flex:1"><label class="f" for="ast">State</label><select id="ast"><option value="">Choose</option>${m.states.map((s) => `<option ${s === a.state ? "selected" : ""}>${s}</option>`).join("")}</select></div></div>
         <b style="display:block;margin-top:14px">Payment</b>
         <label class="pay on" id="pcod"><input type="radio" name="pm" value="cod" checked><div><b>Pay on delivery</b><div class="small muted">Pay the rider when it arrives.</div></div></label>
-        ${m.card ? `<label class="pay" id="pcard"><input type="radio" name="pm" value="card"><div><b>Pay with card or bank transfer</b><div class="small muted">Secure payment by Paystack.</div></div></label>` : ""}
+        ${m.providers && m.providers.paystack ? `<label class="pay"><input type="radio" name="pm" value="paystack"><div><b>Card, bank transfer or USSD (Paystack)</b><div class="small muted">Pay securely online with Paystack.</div></div></label>` : ""}
+        ${m.providers && m.providers.flutterwave ? `<label class="pay"><input type="radio" name="pm" value="flutterwave"><div><b>Card, bank transfer or mobile money (Flutterwave)</b><div class="small muted">Pay securely online with Flutterwave.</div></div></label>` : ""} : ""}
         <div id="qsum" class="card" style="margin:12px 0 0"><div class="sk" style="height:80px;margin:0"></div></div>
         <div class="err small" id="cerr" role="alert" style="color:var(--bad);min-height:20px;margin-top:6px"></div>
         <button class="btn primary big" id="place">Place order</button></form>`);
@@ -406,7 +407,7 @@
   // ---- ROUTER ----
   const routes = [
     [/^$/, viewHome], [/^deals$/, () => viewBrowse({ deal: true })], [/^new$/, () => viewBrowse({ sort: "new", title: "New arrivals" })], [/^top$/, () => viewBrowse({ sort: "popular", title: "Top picks" })], [/^shops$/, viewShops], [/^cat\/(\w+)$/, (m) => viewBrowse({ cat: m[1] })], [/^search\/([^~]+)(?:~(\w+))?$/, (m) => viewBrowse({ q: decodeURIComponent(m[1]), cat: m[2] || "" })],
-    [/^p\/(\d+)$/, (m) => viewProduct(m[1])], [/^cart$/, viewCart], [/^checkout$/, viewCheckout], [/^orders$/, viewOrders], [/^order\/(\d+)$/, (m) => viewOrder(m[1])], [/^pay\/(\d+)$/, (m) => viewPay(m[1])],
+    [/^p\/(\d+)$/, (m) => viewProduct(m[1])], [/^cart$/, viewCart], [/^checkout$/, viewCheckout], [/^orders$/, viewOrders], [/^order\/(\d+)$/, (m) => viewOrder(m[1])], [/^pay\/(\d+)(?:\?.*)?$/, (m) => viewPay(m[1])],
     [/^shop\/([\w-]+)$/, (m) => viewShop(m[1])], [/^me$/, viewMe], [/^login$/, viewLogin], [/^signup$/, viewSignup], [/^forgot$/, viewForgot],
     [/^sell$/, viewSell], [/^sell\/new$/, () => viewProductForm()], [/^sell\/edit\/(\d+)$/, (m) => viewProductForm(m[1])], [/^admin$/, viewAdmin],
   ];
