@@ -84,3 +84,4 @@ textarea{min-height:90px;resize:vertical}select{appearance:auto}
 .hero{background:linear-gradient(135deg,#d9480f,#f59e0b)}
 .btn.primary{box-shadow:0 4px 14px color-mix(in srgb,var(--primary) 35%,transparent)}
 #buy{background:#16a34a;border-color:#16a34a;color:#fff}
+[hidden]{display:none!important}
