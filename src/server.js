@@ -35,4 +35,4 @@ app.use((err, req, res, next) => {
   res.status(err.status || 500).json(body);
 });
 const port = process.env.PORT || 3000;
-init().then(() => app.listen(port, () => console.log(`Shopaholic running on http://localhost:${port}`))).catch((e) => { console.error("Could not start:", e.message); process.exit(1); });
+init().then(() => require("./demo").run()).then(() => app.listen(port, () => console.log(`Shopaholic running on http://localhost:${port}`))).catch((e) => { console.error("Could not start:", e.message); process.exit(1); });

@@ -47,13 +47,32 @@
       <header class="top"><a href="#/" class="logo" style="text-decoration:none;color:var(--text)"><img src="/icon.svg" width="30" height="30" alt="">Shopaholic</a>
         <div class="menuwrap" id="mw"><button class="menubtn" id="mbtn" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" style="stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button>
           <div class="mega" id="mega"><div class="mcol"><b>Go to</b>${links.map(([h, t]) => `<a href="${h}">${t}</a>`).join("")}</div><div class="mcol cats"><b>Shop by category</b>${m.categories.map((c) => `<a href="#/cat/${c.id}">${c.icon} ${esc(c.name)}</a>`).join("")}</div></div></div>
-        <form class="search" id="sf"><select id="scat" aria-label="Category"><option value="">All</option>${m.categories.map((c) => `<option value="${c.id}" ${c.id === cat ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select><input id="sq" type="search" placeholder="Search for anything" value="${esc(q)}" autocomplete="off"><button class="btn primary" aria-label="Search">${svg("search").replace("<svg", '<svg width="18" height="18" style="stroke:currentColor;fill:none;stroke-width:2"')}</button></form>
+        <div class="searchwrap"><form class="search" id="sf" autocomplete="off"><select id="scat" aria-label="Category"><option value="">All</option>${m.categories.map((c) => `<option value="${c.id}" ${c.id === cat ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select><input id="sq" type="search" placeholder="Search for anything" value="${esc(q)}" autocomplete="off"><button class="btn primary" aria-label="Search">${svg("search").replace("<svg", '<svg width="18" height="18" style="stroke:currentColor;fill:none;stroke-width:2"')}</button></form><div class="sugbox" id="sugbox" hidden></div></div>
         <div class="hd-r"><a class="icon-btn" href="#/cart" aria-label="Cart" style="text-decoration:none">${svg("cart")}<span class="badge-n" id="cartBadge" hidden></span></a><button class="icon-btn" id="themeBtn" aria-label="Switch between light and dark">${svg(dark ? "sun" : "moon")}</button></div></header>
       ${navigator.onLine === false ? `<div class="offline">You are offline. Browsing needs a connection.</div>` : ""}<main class="${wide ? "wide" : "narrow"}">${body}</main>
       <footer class="foot"><div><b>Shopaholic</b><span>Nigeria-first marketplace. Local sellers, honest delivery times.</span></div><div><a href="#/shops">Shops</a><a href="#/deals">Deals</a><a href="#/sell">Sell with us</a></div></footer>`;
     $("#themeBtn").onclick = toggleTheme; badge();
     $("#mystate").onchange = (e) => { ls.set("oja_state", e.target.value); if (!e.target.value) ls.set("oja_local", false); route(); };
-    const sf = $("#sf"); sf.onsubmit = (e) => { e.preventDefault(); const v = $("#sq").value.trim(), c = $("#scat").value; location.hash = v ? "#/search/" + encodeURIComponent(v) + (c ? "~" + c : "") : c ? "#/cat/" + c : "#/"; };
+    const sf = $("#sf"); sf.onsubmit = (e) => { e.preventDefault(); const v = $("#sq").value.trim(), c = $("#scat").value; if (v) ls.set("oja_recent", [v, ...ls.get("oja_recent", []).filter((x) => x !== v)].slice(0, 5)); $("#sugbox").hidden = true; location.hash = v ? "#/search/" + encodeURIComponent(v) + (c ? "~" + c : "") : c ? "#/cat/" + c : "#/"; };
+    // search suggestions: recent searches when empty, matching products, categories and shops as you type
+    const sq = $("#sq"), sb = $("#sugbox"); let st2, seq = 0, cur = -1;
+    const recent = () => ls.get("oja_recent", []);
+    const go = (h) => { sb.hidden = true; location.hash = h; };
+    const draw = (groups) => { cur = -1; const html = groups.map((g) => (g.items.length ? `<div class="sg-h">${g.title}</div>` + g.items.map((i) => `<a class="sg" href="${i.href}" data-q="${esc(i.q || "")}">${i.icon || "🔍"} <span>${i.html}</span></a>`).join("") : "")).join(""); sb.innerHTML = html; sb.hidden = !html; };
+    const hi = (q, t) => { const i = t.toLowerCase().indexOf(q.toLowerCase()); return i < 0 || !q ? esc(t) : esc(t.slice(0, i)) + "<b>" + esc(t.slice(i, i + q.length)) + "</b>" + esc(t.slice(i + q.length)); };
+    const show = async () => {
+      const v = sq.value.trim(), my = ++seq;
+      if (!v) return draw([{ title: "Recent searches", items: recent().map((r) => ({ href: "#/search/" + encodeURIComponent(r), q: r, icon: "🕘", html: esc(r) })) }, { title: "Popular categories", items: (meta ? meta.categories : []).slice(0, 5).map((c) => ({ href: "#/cat/" + c.id, icon: c.icon, html: esc(c.name) })) }]);
+      try { const r = await api("/suggest?q=" + encodeURIComponent(v)); if (my !== seq) return;
+        draw([{ title: "Products", items: r.products.map((p) => ({ href: "#/search/" + encodeURIComponent(p.title), q: p.title, html: hi(v, p.title) })) }, { title: "Categories", items: r.categories.map((c) => ({ href: "#/cat/" + c.id, icon: c.icon, html: "in " + esc(c.name) })) }, { title: "Shops", items: r.shops.map((s) => ({ href: "#/shop/" + s.slug, icon: "🏪", html: esc(s.name) })) }]);
+        if (sb.hidden) draw([{ title: "", items: [{ href: "#/search/" + encodeURIComponent(v), html: "Search for “" + esc(v) + "”" }] }]);
+      } catch {}
+    };
+    sq.addEventListener("input", () => { clearTimeout(st2); st2 = setTimeout(show, 140); }); sq.addEventListener("focus", show);
+    sq.addEventListener("keydown", (e) => { const its = $$(".sg", sb); if (sb.hidden || !its.length) return; if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); cur = (cur + (e.key === "ArrowDown" ? 1 : -1) + its.length) % its.length; its.forEach((x, n) => x.classList.toggle("on", n === cur)); } else if (e.key === "Enter" && cur >= 0) { e.preventDefault(); its[cur].click(); } else if (e.key === "Escape") sb.hidden = true; });
+    sb.addEventListener("mousedown", (e) => e.preventDefault());
+    sb.addEventListener("click", (e) => { const a = e.target.closest(".sg"); if (a) { if (a.dataset.q) ls.set("oja_recent", [a.dataset.q, ...recent().filter((x) => x !== a.dataset.q)].slice(0, 5)); sb.hidden = true; } });
+    sq.addEventListener("blur", () => setTimeout(() => (sb.hidden = true), 120));
     // menu box: opens on hover (or tap on touch screens) and folds back when the pointer leaves
     const mw = $("#mw"), mb = $("#mbtn"); let ct;
     const open = (o) => { clearTimeout(ct); mw.classList.toggle("open", o); mb.setAttribute("aria-expanded", o); };

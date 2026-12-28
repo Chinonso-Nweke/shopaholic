@@ -34,7 +34,8 @@ async function call(method, path, body, token) {
   await p.goto(base); await p.waitForSelector(".pc");
   ok((await p.$$(".pc")).length >= 2, "home shows products");
   ok(await p.isVisible(".deals .cd"), "flash deals strip with countdown");
-  await p.fill("#sq", "charger"); await p.press("#sq", "Enter"); await p.waitForSelector(".pc:has-text('Charger')");
+  await p.click("#sq"); await p.fill("#sq", "char"); await p.waitForSelector("#sugbox .sg:has-text('Charger')"); ok(true, "typing shows product suggestions");
+  await p.click("#sugbox .sg:has-text('Charger')"); await p.waitForSelector(".pc:has-text('Charger')");
   await p.waitForFunction(() => document.querySelectorAll("#g .pc").length === 1, null, { timeout: 8000 }).catch(() => {}); ok((await p.$$("#g .pc")).length === 1, "search narrows the grid");
   await p.click(".pc"); await p.waitForSelector("#add");
   ok(/₦6,000/.test(await p.textContent("h1 ~ div")), "deal price shown on product page");

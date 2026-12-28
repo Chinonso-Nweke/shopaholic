@@ -1,5 +1,5 @@
 // Network first, so people always get the newest prices. Falls back to the saved copy when offline.
-const CACHE = "shopaholic-v2";
+const CACHE = "shopaholic-v3";
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/styles.css", "/app.js", "/config.js", "/icon.svg"]))); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {

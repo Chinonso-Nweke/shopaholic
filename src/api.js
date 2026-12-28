@@ -83,6 +83,14 @@ router.get("/products", wrap(async (req, res) => {
   res.json({ products: rows.slice(0, size).map((r) => card(r, shop.STATES.includes(req.query.ship) ? req.query.ship : null)), more: rows.length > size });
 }));
 
+router.get("/suggest", wrap(async (req, res) => {
+  const q = clean(req.query.q, 40).toLowerCase().replace(/[%_\\]/g, "");
+  if (q.length < 1) return res.json({ products: [], categories: [], shops: [] });
+  const { rows } = await pool.query(`SELECT DISTINCT ON (lower(p.title)) p.id, p.title, p.category FROM oja_products p JOIN oja_shops s ON s.id=p.shop_id WHERE ${LIVE} AND p.stock > 0 AND lower(p.title) LIKE $1 ORDER BY lower(p.title), p.sold DESC LIMIT 12`, [q.length < 3 ? q + "%" : "%" + q + "%"]);
+  const { rows: sh } = await pool.query("SELECT name, slug FROM oja_shops WHERE active AND lower(name) LIKE $1 AND EXISTS (SELECT 1 FROM oja_products p WHERE p.shop_id=oja_shops.id AND p.active AND NOT p.hidden) LIMIT 3", ["%" + q + "%"]);
+  res.json({ products: rows.sort((a, b) => (a.title.toLowerCase().startsWith(q) ? 0 : 1) - (b.title.toLowerCase().startsWith(q) ? 0 : 1)).slice(0, 6).map((r) => ({ id: r.id, title: r.title })),
+    categories: shop.CATEGORIES.filter(([id, name]) => name.toLowerCase().includes(q)).slice(0, 3).map(([id, name, icon]) => ({ id, name, icon })), shops: sh });
+}));
 router.get("/products/:id", wrap(async (req, res) => {
   const id = Number(req.params.id) || 0;
   const { rows } = await pool.query(`${SELECT} WHERE p.id=$1 AND ${LIVE}`, [id]);
