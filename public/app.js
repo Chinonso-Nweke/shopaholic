@@ -42,8 +42,11 @@
     const dark = document.documentElement.dataset.resolved === "dark";
     app.innerHTML = `<header class="top"><div class="row1"><a href="#/" class="logo" style="text-decoration:none;color:var(--text)"><img src="/icon.svg" width="30" height="30" alt="">Shopaholic</a><div style="display:flex;gap:8px"><a class="icon-btn" href="#/cart" aria-label="Cart" style="text-decoration:none">${svg("cart")}<span class="badge-n" id="cartBadge" hidden></span></a><button class="icon-btn" id="themeBtn" aria-label="Switch between light and dark">${svg(dark ? "sun" : "moon")}</button></div></div>${search ? `<form class="search" id="sf"><input id="sq" type="search" placeholder="Search products" value="${esc(q)}" autocomplete="off"><button class="btn primary" aria-label="Search">${svg("search").replace("<svg", '<svg width="18" height="18" style="stroke:currentColor;fill:none;stroke-width:2"')}</button></form>` : ""}</header>
       ${navigator.onLine === false ? `<div class="offline">You are offline. Browsing needs a connection.</div>` : ""}${body}
-      <nav class="tabs">${NAV.map(([v, h, i, t]) => `<a href="${h}" class="${view === v ? "on" : ""}">${svg(i)}${t}</a>`).join("")}</nav>`;
+      <nav class="tabs">${NAV.map(([v, h, i, t]) => `<a href="${h}" class="${view === v ? "on" : ""}">${svg(i)}<span>${t}</span></a>`).join("")}</nav>`;
     $("#themeBtn").onclick = toggleTheme; badge();
+    const nv = $("nav.tabs"); let nt;
+    nv.addEventListener("click", (e) => { if (!nv.classList.contains("open") && window.matchMedia("(hover: none)").matches && e.target.closest("a")) { e.preventDefault(); nv.classList.add("open"); clearTimeout(nt); nt = setTimeout(() => nv.classList.remove("open"), 4000); } });
+    document.addEventListener("click", (e) => { if (!e.target.closest("nav.tabs")) nv.classList.remove("open"); }, { once: true });
     const sf = $("#sf"); if (sf) sf.onsubmit = (e) => { e.preventDefault(); const v = $("#sq").value.trim(); location.hash = v ? "#/search/" + encodeURIComponent(v) : "#/"; };
   }
   const stars = (r) => (r ? `<span class="stars">★</span> ${r}` : "");

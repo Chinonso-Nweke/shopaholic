@@ -35,7 +35,7 @@ async function call(method, path, body, token) {
   ok((await p.$$(".pc")).length >= 2, "home shows products");
   ok(await p.isVisible(".deals .cd"), "flash deals strip with countdown");
   await p.fill("#sq", "charger"); await p.press("#sq", "Enter"); await p.waitForSelector(".pc:has-text('Charger')");
-  ok((await p.$$("#g .pc")).length === 1, "search narrows the grid");
+  await p.waitForFunction(() => document.querySelectorAll("#g .pc").length === 1, null, { timeout: 8000 }).catch(() => {}); ok((await p.$$("#g .pc")).length === 1, "search narrows the grid");
   await p.click(".pc"); await p.waitForSelector("#add");
   ok(/₦6,000/.test(await p.textContent("h1 ~ div")), "deal price shown on product page");
   await p.selectOption("#dstate", "Enugu"); await p.waitForFunction(() => /1-2 days/.test(document.querySelector("#dinfo").textContent)); ok(true, "delivery estimate for same state");
