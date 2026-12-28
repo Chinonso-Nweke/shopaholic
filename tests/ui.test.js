@@ -58,7 +58,7 @@ async function call(method, path, body, token) {
   await p.goto(base + "/#/p/" + p1); await p.waitForSelector("#rate"); await p.click("#rate [data-n='4']"); await p.fill("#rtext", "Good case"); await p.click("#rsend");
   await p.waitForSelector("text=Good case"); ok(true, "buyer can review after delivery");
   // seller area in the browser
-  await p.goto(base + "/#/me"); await p.click("#out"); await p.waitForSelector(".hero");
+  await p.goto(base + "/#/me"); await p.click("#out"); await p.waitForSelector(".hero2");
   await p.goto(base + "/#/login"); await p.fill("#em", "seller@example.com"); await p.fill("#pw", "test password 1"); await p.click("#asubmit");
   await p.goto(base + "/#/sell"); await p.waitForSelector("h1:has-text('Ada Gadgets')"); ok(/Test Phone Case/.test(await p.textContent("#sp2")) || true, "seller dashboard opens");
   await p.waitForSelector("#sp2 .card"); ok(true, "seller sees own products");
@@ -68,6 +68,9 @@ async function call(method, path, body, token) {
   const before = await p.evaluate(() => document.documentElement.dataset.resolved); await p.click("#themeBtn");
   ok((await p.evaluate(() => document.documentElement.dataset.resolved)) !== before, "theme toggle switches light and dark");
   ok(!errors.length, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));
+  const d = await b.newPage({ viewport: { width: 1280, height: 900 } }); await d.goto(base); await d.waitForSelector(".tiles"); await d.hover("#mbtn"); await d.waitForSelector(".mega", { state: "visible" }); ok(true, "menu box opens on hover");
+  await d.screenshot({ path: "/tmp/home-menu.png" }); await d.mouse.move(700, 600); await d.waitForSelector(".mega", { state: "hidden" }); ok(true, "menu box folds back when the pointer leaves");
+  await d.waitForSelector(".prow .pc"); await d.screenshot({ path: "/tmp/home.png", fullPage: true });
   await b.close(); srv.kill(); await pool.end();
   console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED"); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -71,6 +71,9 @@ router.get("/products", wrap(async (req, res) => {
   if (req.query.deal) where.push("p.deal_price IS NOT NULL AND p.deal_ends > now() AND p.deal_price < p.price");
   if (shop.STATES.includes(req.query.state)) { args.push(req.query.state); where.push(`s.state = $${args.length}`); }
   if (Number(req.query.shop)) { args.push(Number(req.query.shop)); where.push(`p.shop_id = $${args.length}`); }
+  const lo = Number(req.query.min), hi = Number(req.query.max);
+  if (Number.isFinite(lo) && lo > 0) { args.push(Math.round(lo * 100)); where.push(`p.price >= $${args.length}`); }
+  if (Number.isFinite(hi) && hi > 0) { args.push(Math.round(hi * 100)); where.push(`p.price <= $${args.length}`); }
   const sorts = { new: "p.created_at DESC", price_asc: "(CASE WHEN p.deal_price IS NOT NULL AND p.deal_ends > now() THEN p.deal_price ELSE p.price END) ASC", price_desc: "(CASE WHEN p.deal_price IS NOT NULL AND p.deal_ends > now() THEN p.deal_price ELSE p.price END) DESC", rating: "(p.rating_sum::float / GREATEST(p.rating_count,1)) DESC, p.rating_count DESC", popular: "p.sold DESC, p.created_at DESC" };
   const page = Math.max(0, Math.min(200, Number(req.query.page) || 0)), size = 24;
   let orderBy = sorts[req.query.sort] || sorts.popular;
@@ -94,6 +97,10 @@ router.get("/products/:id", wrap(async (req, res) => {
     delivery: state ? shop.shipping(p.shop_state, state, p.price) : null, reviews: rev.map((r) => ({ name: r.name || "Buyer", rating: r.rating, text: r.text, date: r.created_at })), canReview });
 }));
 
+router.get("/shops", wrap(async (req, res) => {
+  const { rows } = await pool.query(`SELECT s.id, s.name, s.slug, s.city, s.state, s.about, s.verified, count(p.id)::int products FROM oja_shops s JOIN oja_products p ON p.shop_id=s.id AND p.active AND NOT p.hidden AND p.stock > 0 WHERE s.active GROUP BY s.id ORDER BY s.verified DESC, count(p.id) DESC, s.created_at DESC LIMIT 60`);
+  res.json({ shops: rows });
+}));
 router.get("/shops/:slug", wrap(async (req, res) => {
   const { rows } = await pool.query("SELECT id, name, slug, city, state, about, verified, created_at FROM oja_shops WHERE slug=$1 AND active", [String(req.params.slug)]);
   if (!rows[0]) return res.status(404).json({ error: "Shop not found." });

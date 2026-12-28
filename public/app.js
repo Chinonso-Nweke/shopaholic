@@ -37,17 +37,31 @@
 
   let meta = ls.get("oja_meta", null);
   const loadMeta = async () => { try { meta = await api("/meta"); ls.set("oja_meta", meta); } catch {} return meta; };
-  const NAV = [["home", "#/", "home", "Home"], ["deals", "#/deals", "deals", "Deals"], ["cart", "#/cart", "cart", "Cart"], ["orders", "#/orders", "bag", "Orders"], ["me", "#/me", "me", "Me"]];
-  function shell(view, body, { search = false, q = "" } = {}) {
+  function shell(view, body, { q = "", wide = false, cat = "" } = {}) {
     const dark = document.documentElement.dataset.resolved === "dark";
-    app.innerHTML = `<header class="top"><div class="row1"><a href="#/" class="logo" style="text-decoration:none;color:var(--text)"><img src="/icon.svg" width="30" height="30" alt="">Shopaholic</a><div style="display:flex;gap:8px"><a class="icon-btn" href="#/cart" aria-label="Cart" style="text-decoration:none">${svg("cart")}<span class="badge-n" id="cartBadge" hidden></span></a><button class="icon-btn" id="themeBtn" aria-label="Switch between light and dark">${svg(dark ? "sun" : "moon")}</button></div></div>${search ? `<form class="search" id="sf"><input id="sq" type="search" placeholder="Search products" value="${esc(q)}" autocomplete="off"><button class="btn primary" aria-label="Search">${svg("search").replace("<svg", '<svg width="18" height="18" style="stroke:currentColor;fill:none;stroke-width:2"')}</button></form>` : ""}</header>
-      ${navigator.onLine === false ? `<div class="offline">You are offline. Browsing needs a connection.</div>` : ""}${body}
-      <nav class="tabs">${NAV.map(([v, h, i, t]) => `<a href="${h}" class="${view === v ? "on" : ""}">${svg(i)}<span>${t}</span></a>`).join("")}</nav>`;
+    const m = meta || { categories: [], states: [] };
+    const u = session.user;
+    const links = [["#/", "Home"], ["#/deals", "🔥 Flash deals"], ["#/new", "New arrivals"], ["#/top", "Top picks"], ["#/shops", "Shops"], ["#/orders", "My orders"], ["#/sell", "Sell on Shopaholic"], [u ? "#/me" : "#/login", u ? "My account" : "Log in or sign up"]];
+    if (u && u.admin) links.push(["#/admin", "Admin"]);
+    app.innerHTML = `<div class="topstrip"><span>📍 Deliver to <select id="mystate" aria-label="Your state"><option value="">choose state</option>${m.states.map((s) => `<option ${s === myState() ? "selected" : ""}>${s}</option>`).join("")}</select></span><span class="ts-links"><a href="#/sell">Sell</a><a href="${u ? "#/me" : "#/login"}">${u ? esc((u.name || "Account").split(" ")[0]) : "Log in"}</a></span></div>
+      <header class="top"><a href="#/" class="logo" style="text-decoration:none;color:var(--text)"><img src="/icon.svg" width="30" height="30" alt="">Shopaholic</a>
+        <div class="menuwrap" id="mw"><button class="menubtn" id="mbtn" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" style="stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button>
+          <div class="mega" id="mega"><div class="mcol"><b>Go to</b>${links.map(([h, t]) => `<a href="${h}">${t}</a>`).join("")}</div><div class="mcol cats"><b>Shop by category</b>${m.categories.map((c) => `<a href="#/cat/${c.id}">${c.icon} ${esc(c.name)}</a>`).join("")}</div></div></div>
+        <form class="search" id="sf"><select id="scat" aria-label="Category"><option value="">All</option>${m.categories.map((c) => `<option value="${c.id}" ${c.id === cat ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select><input id="sq" type="search" placeholder="Search for anything" value="${esc(q)}" autocomplete="off"><button class="btn primary" aria-label="Search">${svg("search").replace("<svg", '<svg width="18" height="18" style="stroke:currentColor;fill:none;stroke-width:2"')}</button></form>
+        <div class="hd-r"><a class="icon-btn" href="#/cart" aria-label="Cart" style="text-decoration:none">${svg("cart")}<span class="badge-n" id="cartBadge" hidden></span></a><button class="icon-btn" id="themeBtn" aria-label="Switch between light and dark">${svg(dark ? "sun" : "moon")}</button></div></header>
+      ${navigator.onLine === false ? `<div class="offline">You are offline. Browsing needs a connection.</div>` : ""}<main class="${wide ? "wide" : "narrow"}">${body}</main>
+      <footer class="foot"><div><b>Shopaholic</b><span>Nigeria-first marketplace. Local sellers, honest delivery times.</span></div><div><a href="#/shops">Shops</a><a href="#/deals">Deals</a><a href="#/sell">Sell with us</a></div></footer>`;
     $("#themeBtn").onclick = toggleTheme; badge();
-    const nv = $("nav.tabs"); let nt;
-    nv.addEventListener("click", (e) => { if (!nv.classList.contains("open") && window.matchMedia("(hover: none)").matches && e.target.closest("a")) { e.preventDefault(); nv.classList.add("open"); clearTimeout(nt); nt = setTimeout(() => nv.classList.remove("open"), 4000); } });
-    document.addEventListener("click", (e) => { if (!e.target.closest("nav.tabs")) nv.classList.remove("open"); }, { once: true });
-    const sf = $("#sf"); if (sf) sf.onsubmit = (e) => { e.preventDefault(); const v = $("#sq").value.trim(); location.hash = v ? "#/search/" + encodeURIComponent(v) : "#/"; };
+    $("#mystate").onchange = (e) => { ls.set("oja_state", e.target.value); if (!e.target.value) ls.set("oja_local", false); route(); };
+    const sf = $("#sf"); sf.onsubmit = (e) => { e.preventDefault(); const v = $("#sq").value.trim(), c = $("#scat").value; location.hash = v ? "#/search/" + encodeURIComponent(v) + (c ? "~" + c : "") : c ? "#/cat/" + c : "#/"; };
+    // menu box: opens on hover (or tap on touch screens) and folds back when the pointer leaves
+    const mw = $("#mw"), mb = $("#mbtn"); let ct;
+    const open = (o) => { clearTimeout(ct); mw.classList.toggle("open", o); mb.setAttribute("aria-expanded", o); };
+    mw.addEventListener("mouseenter", () => open(true)); mw.addEventListener("mouseleave", () => { clearTimeout(ct); ct = setTimeout(() => open(false), 160); });
+    mb.addEventListener("click", () => open(!mw.classList.contains("open")));
+    mw.addEventListener("focusin", () => open(true)); mw.addEventListener("focusout", (e) => { if (!mw.contains(e.relatedTarget)) open(false); });
+    $("#mega").addEventListener("click", (e) => { if (e.target.closest("a")) open(false); });
+    document.addEventListener("click", (e) => { if (!e.target.closest("#mw")) mw.classList.remove("open"); }, { once: true });
   }
   const stars = (r) => (r ? `<span class="stars">★</span> ${r}` : "");
   const pct = (p) => (p.was ? Math.round((1 - p.price / p.was) * 100) : 0);
@@ -59,32 +73,58 @@
   const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { const b = $("#app"); if (e.status === 401) { sessionStorage.setItem("oja_next", location.hash); location.hash = "#/login"; return; } b.insertAdjacentHTML("beforeend", `<div class="card warn" style="margin-top:12px">${esc(e.message)}</div>`); } };
   const needLogin = () => { if (session.token) return false; sessionStorage.setItem("oja_next", location.hash); location.hash = "#/login"; return true; };
 
-  // ---- HOME / SEARCH / DEALS ----
-  async function viewBrowse({ q = "", deal = false, cat = "" } = {}) {
-    const sort = ls.get("oja_sort", "popular"), local = ls.get("oja_local", false);
+  // ---- HOME (curated sections, each linking to its own page) ----
+  const row = (title, href, items, extra = "") => (items.length ? `<section class="sec"><div class="sec-h"><h2>${title}</h2><a href="${href}">See all →</a></div>${extra}<div class="prow">${items.map(pcard).join("")}</div></section>` : "");
+  async function viewHome() {
     const m = meta || (await loadMeta()) || { categories: [], states: [] };
-    shell(deal ? "deals" : "home", `${!q && !deal && !cat ? `<div class="hero"><h1>Shop from sellers near you</h1><p>Local sellers, honest delivery times, new deals every day.</p></div>` : `<h1>${deal ? "🔥 Flash deals" : q ? "Results for “" + esc(q) + "”" : esc((m.categories.find((c) => c.id === cat) || {}).name || "Shop")}</h1>`}
+    const st = myState();
+    shell("home", `<section class="hero2"><div class="hbig"><span class="kick">Made for Nigeria</span><h1>Shop from sellers near you</h1><p>Real delivery times by state, pay on delivery, and new deals every day.</p><div class="hbtn"><a class="btn primary" href="#/deals">Shop deals</a><a class="btn ghost" href="#/sell">Start selling</a></div></div>
+        <a class="hside s1" href="#/deals"><b>🔥 Flash deals</b><span>Prices that end soon</span></a><a class="hside s2" href="#/new"><b>✨ New arrivals</b><span>Just listed by sellers</span></a></section>
+      <div class="trust"><div><b>🚚 Honest delivery</b><span>Estimate for your state on every item</span></div><div><b>💵 Pay on delivery</b><span>Or pay by card with Paystack</span></div><div><b>✓ Verified sellers</b><span>Reported listings get hidden</span></div><div><b>⭐ Real reviews</b><span>Only from people who bought</span></div></div>
+      <section class="sec"><div class="sec-h"><h2>Shop by category</h2></div><div class="tiles">${m.categories.map((c) => `<a class="tile" href="#/cat/${c.id}"><span class="ti">${c.icon}</span>${esc(c.name)}</a>`).join("")}</div></section>
+      <div id="hrows"><div class="prow">${Array.from({ length: 5 }, () => `<div class="sk" style="height:230px;width:170px;flex:none;margin:0"></div>`).join("")}</div></div>`, { wide: true });
+    const ship = st ? "&ship=" + encodeURIComponent(st) : "";
+    const [d, t, n, sh, near] = await Promise.all([api("/products?deal=1" + ship), api("/products?sort=popular" + ship), api("/products?sort=new" + ship), api("/shops"), st ? api("/products?sort=popular&state=" + encodeURIComponent(st) + ship) : Promise.resolve({ products: [] })]);
+    const box = $("#hrows"); if (!box) return;
+    const soon = d.products.map((p) => p.dealEnds).sort()[0];
+    const html = (d.products.length ? `<section class="deals"><div class="sec-h"><h2>🔥 Flash deals <span class="cd" data-ends="${soon}">${fmtCd(new Date(soon) - Date.now())}</span></h2><a href="#/deals">See all →</a></div><div class="prow">${d.products.slice(0, 10).map(pcard).join("")}</div></section>` : "")
+      + (near.products.length ? row(`Near you in ${esc(st)}`, "#/top", near.products.slice(0, 10)) : "")
+      + row("Trending now", "#/top", t.products.slice(0, 10)) + row("Just listed", "#/new", n.products.slice(0, 10))
+      + (sh.shops.length ? `<section class="sec"><div class="sec-h"><h2>Shops to explore</h2><a href="#/shops">All shops →</a></div><div class="prow shops">${sh.shops.slice(0, 8).map(shopCard).join("")}</div></section>` : "");
+    box.innerHTML = html || `<div class="empty">No products yet. Sellers are joining. Want to be the first? <a href="#/sell">Open your shop</a>.</div>`;
+  }
+  const shopCard = (s) => `<a class="shopc" href="#/shop/${esc(s.slug)}"><span class="av">${esc(s.name[0].toUpperCase())}</span><b>${esc(s.name)}</b>${s.verified ? `<span class="badge verified">✓ Verified</span>` : ""}<span class="meta">${esc(s.city)}, ${esc(s.state)} · ${s.products} items</span></a>`;
+  async function viewShops() {
+    shell("home", `<h1 class="pt">Shops</h1><div id="sl"><div class="sk"></div></div>`, { wide: true });
+    const r = await api("/shops"); $("#sl").innerHTML = r.shops.length ? `<div class="shopgrid">${r.shops.map(shopCard).join("")}</div>` : `<div class="empty">No shops with products yet.</div>`;
+  }
+
+  // ---- LISTING PAGES: search, category, deals, new, top ----
+  async function viewBrowse({ q = "", deal = false, cat = "", sort: forced = "", title = "" } = {}) {
+    const sort = forced || ls.get("oja_sort", "popular"), local = ls.get("oja_local", false);
+    const m = meta || (await loadMeta()) || { categories: [], states: [] };
+    const cn = (m.categories.find((c) => c.id === cat) || {}).name;
+    const f = ls.get("oja_price", { min: "", max: "" });
+    shell(deal ? "deals" : "home", `<nav class="crumbs"><a href="#/">Home</a> › <span>${esc(title || (deal ? "Flash deals" : q ? "Search" : cn || "All products"))}</span></nav>
+      <h1 class="pt">${esc(title || (deal ? "🔥 Flash deals" : q ? "Results for “" + q + "”" : cn || "All products"))}</h1>
       <div class="hscroll" id="cats">${m.categories.map((c) => `<button class="chip ${cat === c.id ? "on" : ""}" data-c="${c.id}">${c.icon} ${esc(c.name)}</button>`).join("")}</div>
-      ${!q && !deal && !cat ? `<div id="dealbox"></div>` : ""}
-      <div class="row" style="margin:4px 0 10px;align-items:center"><select id="sort" style="width:auto;margin:0"><option value="popular">Popular</option><option value="new">Newest</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option><option value="rating">Best rated</option></select>
-      <select id="mystate" style="width:auto;margin:0"><option value="">Deliver to…</option>${m.states.map((s) => `<option ${s === myState() ? "selected" : ""}>${s}</option>`).join("")}</select>${myState() ? `<button class="chip ${local ? "on" : ""}" id="localchip">📍 Sellers in ${esc(myState())}</button>` : ""}</div>
-      <div id="list">${skeletons()}</div><div id="more" style="text-align:center;margin:14px 0"></div>`, { search: true, q });
-    $("#sort").value = sort;
+      <div class="filters">${forced ? "" : `<select id="sort" aria-label="Sort"><option value="popular">Popular</option><option value="new">Newest</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option><option value="rating">Best rated</option></select>`}
+        <span class="pr"><input id="pmin" inputmode="numeric" placeholder="Min ₦" value="${esc(f.min)}"><input id="pmax" inputmode="numeric" placeholder="Max ₦" value="${esc(f.max)}"><button class="btn" id="papply">Apply</button></span>
+        ${myState() ? `<button class="chip ${local ? "on" : ""}" id="localchip">📍 Sellers in ${esc(myState())}</button>` : ""}</div>
+      <div id="list">${skeletons()}</div><div id="more" style="text-align:center;margin:14px 0"></div>`, { q, wide: true, cat });
+    const so = $("#sort"); if (so) { so.value = sort; so.onchange = (e) => { ls.set("oja_sort", e.target.value); viewBrowse({ q, deal, cat, sort: forced, title }); }; }
     $("#cats").onclick = (e) => { const b = e.target.closest("[data-c]"); if (!b) return; location.hash = cat === b.dataset.c ? "#/" : "#/cat/" + b.dataset.c; };
-    $("#sort").onchange = (e) => { ls.set("oja_sort", e.target.value); viewBrowse({ q, deal, cat }); };
-    $("#mystate").onchange = (e) => { ls.set("oja_state", e.target.value); if (!e.target.value) ls.set("oja_local", false); viewBrowse({ q, deal, cat }); };
-    const lc = $("#localchip"); if (lc) lc.onclick = () => { ls.set("oja_local", !local); viewBrowse({ q, deal, cat }); };
+    $("#papply").onclick = () => { ls.set("oja_price", { min: $("#pmin").value.replace(/\D/g, ""), max: $("#pmax").value.replace(/\D/g, "") }); viewBrowse({ q, deal, cat, sort: forced, title }); };
+    const lc = $("#localchip"); if (lc) lc.onclick = () => { ls.set("oja_local", !local); viewBrowse({ q, deal, cat, sort: forced, title }); };
     let page = 0;
     const load = guard(async () => {
-      const qs = new URLSearchParams({ sort, page }); if (q) qs.set("q", q); if (deal) qs.set("deal", 1); if (cat) qs.set("cat", cat); if (myState()) { qs.set("ship", myState()); if (local) qs.set("state", myState()); }
+      const qs = new URLSearchParams({ sort, page }); if (q) qs.set("q", q); if (deal) qs.set("deal", 1); if (cat) qs.set("cat", cat); if (f.min) qs.set("min", f.min); if (f.max) qs.set("max", f.max); if (myState()) { qs.set("ship", myState()); if (local) qs.set("state", myState()); }
       const r = await api("/products?" + qs); const list = $("#list"); if (!list) return;
-      if (page === 0) list.innerHTML = r.products.length ? `<div class="grid" id="g"></div>` : `<div class="empty">${q || deal || cat ? "Nothing here yet." : "No products yet. Sellers are joining. Want to be the first? Open your shop from the Me tab."}</div>`;
+      if (page === 0) list.innerHTML = r.products.length ? `<div class="grid" id="g"></div>` : `<div class="empty">Nothing here yet.<br><br><a class="btn" href="#/">Back to home</a></div>`;
       const g = $("#g"); if (g) g.insertAdjacentHTML("beforeend", r.products.map(pcard).join(""));
       $("#more").innerHTML = r.more ? `<button class="btn" id="morebtn">Show more</button>` : ""; const mb = $("#morebtn"); if (mb) mb.onclick = () => { page++; mb.disabled = true; load(); };
     });
     load();
-    const db = $("#dealbox");
-    if (db) api("/products?deal=1").then((r) => { if (!r.products.length || !$("#dealbox")) return; const soon = r.products.map((p) => p.dealEnds).sort()[0]; $("#dealbox").innerHTML = `<div class="deals"><h2><span>🔥 Flash deals</span><span class="cd" data-ends="${soon}">${fmtCd(new Date(soon) - Date.now())}</span></h2><div class="dealrow">${r.products.slice(0, 8).map(pcard).join("")}</div></div>`; }).catch(() => {});
   }
 
   // ---- PRODUCT ----
@@ -208,7 +248,7 @@
   async function viewShop(slug) {
     shell("home", `<div class="sk"></div>`);
     const { shop: s } = await api("/shops/" + encodeURIComponent(slug));
-    shell("home", `<p style="margin:0"><a href="javascript:history.back()">← Back</a></p><h1>${esc(s.name)} ${s.verified ? `<span class="badge verified">✓ Verified</span>` : ""}</h1><p class="muted" style="margin:0">${esc(s.city)}, ${esc(s.state)}</p>${s.about ? `<p>${esc(s.about)}</p>` : ""}<div id="list">${skeletons(4)}</div>`);
+    shell("home", `<p style="margin:0"><a href="javascript:history.back()">← Back</a></p><h1>${esc(s.name)} ${s.verified ? `<span class="badge verified">✓ Verified</span>` : ""}</h1><p class="muted" style="margin:0">${esc(s.city)}, ${esc(s.state)}</p>${s.about ? `<p>${esc(s.about)}</p>` : ""}<div id="list">${skeletons(4)}</div>`, { wide: true });
     const r = await api("/products?shop=" + s.id + (myState() ? "&ship=" + encodeURIComponent(myState()) : "")); $("#list").innerHTML = r.products.length ? `<div class="grid">${r.products.map(pcard).join("")}</div>` : `<div class="empty">No products right now.</div>`;
   }
 
@@ -346,7 +386,7 @@
 
   // ---- ROUTER ----
   const routes = [
-    [/^$/, () => viewBrowse()], [/^deals$/, () => viewBrowse({ deal: true })], [/^cat\/(\w+)$/, (m) => viewBrowse({ cat: m[1] })], [/^search\/(.+)$/, (m) => viewBrowse({ q: decodeURIComponent(m[1]) })],
+    [/^$/, viewHome], [/^deals$/, () => viewBrowse({ deal: true })], [/^new$/, () => viewBrowse({ sort: "new", title: "New arrivals" })], [/^top$/, () => viewBrowse({ sort: "popular", title: "Top picks" })], [/^shops$/, viewShops], [/^cat\/(\w+)$/, (m) => viewBrowse({ cat: m[1] })], [/^search\/([^~]+)(?:~(\w+))?$/, (m) => viewBrowse({ q: decodeURIComponent(m[1]), cat: m[2] || "" })],
     [/^p\/(\d+)$/, (m) => viewProduct(m[1])], [/^cart$/, viewCart], [/^checkout$/, viewCheckout], [/^orders$/, viewOrders], [/^order\/(\d+)$/, (m) => viewOrder(m[1])], [/^pay\/(\d+)$/, (m) => viewPay(m[1])],
     [/^shop\/([\w-]+)$/, (m) => viewShop(m[1])], [/^me$/, viewMe], [/^login$/, viewLogin], [/^signup$/, viewSignup], [/^forgot$/, viewForgot],
     [/^sell$/, viewSell], [/^sell\/new$/, () => viewProductForm()], [/^sell\/edit\/(\d+)$/, (m) => viewProductForm(m[1])], [/^admin$/, viewAdmin],
