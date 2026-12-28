@@ -215,7 +215,7 @@
         <b style="display:block;margin-top:14px">Payment</b>
         <label class="pay on" id="pcod"><input type="radio" name="pm" value="cod" checked><div><b>Pay on delivery</b><div class="small muted">Pay the rider when it arrives.</div></div></label>
         ${m.providers && m.providers.paystack ? `<label class="pay"><input type="radio" name="pm" value="paystack"><div><b>Card, bank transfer or USSD (Paystack)</b><div class="small muted">Pay securely online with Paystack.</div></div></label>` : ""}
-        ${m.providers && m.providers.flutterwave ? `<label class="pay"><input type="radio" name="pm" value="flutterwave"><div><b>Card, bank transfer or mobile money (Flutterwave)</b><div class="small muted">Pay securely online with Flutterwave.</div></div></label>` : ""} : ""}
+        ${m.providers && m.providers.flutterwave ? `<label class="pay"><input type="radio" name="pm" value="flutterwave"><div><b>Card, bank transfer or mobile money (Flutterwave)</b><div class="small muted">Pay securely online with Flutterwave.</div></div></label>` : ""}
         <div id="qsum" class="card" style="margin:12px 0 0"><div class="sk" style="height:80px;margin:0"></div></div>
         <div class="err small" id="cerr" role="alert" style="color:var(--bad);min-height:20px;margin-top:6px"></div>
         <button class="btn primary big" id="place">Place order</button></form>`);

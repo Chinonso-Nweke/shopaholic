@@ -50,6 +50,7 @@ async function call(method, path, body, token) {
   await p.goto(base + "/#/checkout"); await p.waitForSelector("#cf");
   await p.fill("#ap", "08099998888"); await p.fill("#as", "12 Test Street"); await p.fill("#ac", "Enugu"); await p.selectOption("#ast", "Enugu");
   await p.waitForFunction(() => /Total/.test(document.querySelector("#qsum").textContent)); 
+  ok(!/: ""\}/.test(await p.textContent("#cf")), "checkout shows no stray code text"); ok(await p.isVisible("input[value=paystack]"), "Paystack option shown at checkout"); ok(await p.isVisible("input[value=flutterwave]"), "Flutterwave option shown at checkout");
   await p.click("#place"); await p.waitForSelector("h1:has-text('Order #')"); ok(/Processing|processing/.test(await p.textContent("h1")), "order placed on delivery");
   ok(await p.isVisible("#cancel"), "unpaid order can be cancelled");
   ok((await p.textContent("#cartBadge")) === "0" || await p.isHidden("#cartBadge"), "cart emptied after order");
